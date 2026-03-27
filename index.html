@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NPS Calculator</title>
+  <style>
+    :root{
+      --bg:#0b1220; --card:#101a2f; --muted:#93a4c7; --text:#e9efff;
+      --accent:#5bd6ff; --good:#2ee59d; --bad:#ff6b6b; --warn:#ffcc66;
+      --border:rgba(255,255,255,.10);
+      --inputW: 180px; /* <— single control for ALL input widths */
+    }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 20% 0%, #182a55 0%, var(--bg) 55%);
+      color:var(--text);
+    }
+    .wrap{ max-width: 980px; margin: 28px auto; padding: 0 16px 32px; }
+    header{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin-bottom:16px; }
+    h1{ font-size: 20px; margin: 0; letter-spacing:.2px; }
+    .sub{ color:var(--muted); font-size: 13px; margin: 0; }
+    .tabs{ display:flex; gap:8px; margin: 14px 0 18px; }
+    .tab{
+      border:1px solid var(--border); background: rgba(255,255,255,.04);
+      color: var(--text); padding:10px 12px; border-radius:10px; cursor:pointer;
+      font-weight:600; font-size: 13px;
+    }
+    .tab.active{ border-color: rgba(91,214,255,.55); box-shadow: 0 0 0 3px rgba(91,214,255,.12) inset; }
+    .grid{ display:grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px){ .grid{ grid-template-columns: 1fr 1fr; } }
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+      border:1px solid var(--border); border-radius:16px; padding:14px;
+      backdrop-filter: blur(6px);
+    }
+    .card h2{ margin:0 0 10px; font-size: 15px; }
+
+    /* ✅ FIX: consistent label/input alignment */
+    .row{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap: 12px;
+      margin: 10px 0;
+    }
+    .row label{
+      color:var(--muted);
+      font-size: 13px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    input{
+      width: var(--inputW);
+      max-width: var(--inputW);
+      padding:10px 10px;
+      border-radius: 10px;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.25);
+      color: var(--text);
+      outline: none;
+      text-align: right;
+    }
+    input:focus{ border-color: rgba(91,214,255,.55); box-shadow: 0 0 0 3px rgba(91,214,255,.12); }
+
+    /* Mobile: stack label above input if screen is tight */
+    @media (max-width: 480px){
+      .row{ flex-direction: column; align-items: stretch; }
+      input{ width: 100%; max-width: none; text-align:left; }
+    }
+
+    /* ✅ Input label coloring */
+    .lbl{ font-weight: 900; }
+    .lbl.prom{ color: var(--good); }
+    .lbl.pass{ color: var(--warn); } /* yellow only for Passive label */
+    .lbl.det{ color: var(--bad); }
+    .lbl.goal{ font-weight: 900; color: var(--text); }
+
+    .results{ display:grid; grid-template-columns: 1fr; gap:10px; margin-top: 10px; }
+    .pill{
+      display:flex; justify-content:space-between; align-items:center;
+      border:1px solid var(--border); border-radius: 12px; padding:10px 12px;
+      background: rgba(0,0,0,.18);
+    }
+    .pill span:first-child{ color: var(--muted); font-size: 13px; }
+    .pill .val{ font-weight: 800; letter-spacing:.2px; }
+    .note{ margin-top: 10px; color:var(--muted); font-size: 12px; line-height: 1.35; }
+    .status{ font-weight: 800; }
+    .good{ color: var(--good); } .bad{ color: var(--bad); }
+    .hide{ display:none; }
+    .footer{
+      margin-top: 14px; color: var(--muted); font-size: 12px;
+      border-top: 1px solid var(--border); padding-top: 12px;
+    }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    hr{ border:0; border-top:1px solid var(--border); margin:12px 0; }
+
+    /* Surveys Needed: bold always, green when 0, red when >0 */
+    .pill.surveys-needed span:first-child,
+    .pill.surveys-needed .val{ font-weight: 900; }
+    .pill.surveys-needed.ok span:first-child,
+    .pill.surveys-needed.ok .val{ color: var(--good); }
+    .pill.surveys-needed.alert span:first-child,
+    .pill.surveys-needed.alert .val{ color: var(--bad); }
+
+    /* Score: ONLY green at/above, red below */
+    .pill.score.ok span:first-child,
+    .pill.score.ok .val{ color: var(--good); }
+    .pill.score.alert span:first-child,
+    .pill.score.alert .val{ color: var(--bad); }
+
+    .muted{ color: var(--muted); font-weight: 700; }
+  </style>
+</head>
+
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>NPS Calculator</h1>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-basic" onclick="showTab('basic')">RX/FS NPS</button>
+    <button class="tab" id="tab-blended" onclick="showTab('blended')">RX NPS (with Vaccine Surveys)</button>
+  </div>
+
+  <!-- BASIC -->
+  <section id="basic" class="grid">
+    <div class="card">
+      <h2>Input Surveys Received</h2>
+      <div class="row"><label class="lbl prom" for="b_prom">Promoter</label><input id="b_prom" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl pass" for="b_pass">Passive</label><input id="b_pass" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl det"  for="b_det">Detractor</label><input id="b_det"  type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl goal" for="b_goal">Goal (NPS)</label><input id="b_goal" type="number" step="0.01"></div>
+      <p class="note"></p>
+    </div>
+
+    <div class="card">
+      <h2>Results</h2>
+      <div class="results">
+        <div class="pill"><span>Total Surveys</span><span class="val" id="b_total">—</span></div>
+        <div class="pill score" id="b_score_pill"><span>Current Score</span><span class="val" id="b_score">—</span></div>
+        <div class="pill surveys-needed" id="b_need_pill">
+          <span>Surveys Needed</span>
+          <span class="val" id="b_need">—</span>
+        </div>
+        <div class="pill"><span>Status</span><span class="val" id="b_status">—</span></div>
+      </div>
+      <div class="footer">
+        <div class="mono">Surveys Needed is rounded up; all scores stay precise.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BLENDED -->
+  <section id="blended" class="grid hide">
+    <div class="card">
+      <h2>Input Surveys Received (Retail + Vaccine)</h2>
+
+      <div class="row"><label class="lbl prom" for="r_prom">Retail Promoter</label><input id="r_prom" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl pass" for="r_pass">Retail Passive</label><input id="r_pass" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl det"  for="r_det">Retail Detractor</label><input id="r_det" type="number" min="0" step="1"></div>
+
+      <hr>
+
+      <div class="row"><label class="lbl prom" for="i_prom">Vaccine Promoter</label><input id="i_prom" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl pass" for="i_pass">Vaccine Passive</label><input id="i_pass" type="number" min="0" step="1"></div>
+      <div class="row"><label class="lbl det"  for="i_det">Vaccine Detractor</label><input id="i_det" type="number" min="0" step="1"></div>
+
+      <hr>
+
+      <div class="row"><label class="lbl goal" for="blend_goal">Goal (Blended NPS)</label><input id="blend_goal" type="number" step="0.01"></div>
+
+      <p class="note">
+        Blended weights: <span class="status">Retail 0.96</span> + <span class="status">Vaccine 0.04</span>.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Results</h2>
+      <div class="results">
+        <div class="pill"><span>Retail Total Surveys</span><span class="val" id="r_total">—</span></div>
+        <div class="pill"><span>Retail NPS</span><span class="val" id="r_nps">—</span></div>
+        <div class="pill"><span>Vaccine Total Surveys</span><span class="val" id="i_total">—</span></div>
+        <div class="pill"><span>Vaccine NPS</span><span class="val" id="i_nps">—</span></div>
+        <div class="pill score" id="b_nps_pill"><span>Blended NPS</span><span class="val" id="b_nps">—</span></div>
+        <div class="pill surveys-needed" id="need_pill">
+          <span>Surveys Needed</span>
+          <span class="val" id="need">—</span>
+        </div>
+        <div class="pill"><span>Status</span><span class="val" id="blend_status">—</span></div>
+      </div>
+      <div class="footer">
+        <div class="mono">Surveys Needed is rounded up; all scores stay precise.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const n = (id) => Number(document.getElementById(id).value || 0);
+  const fmt = (x, digits=2) => (Number.isFinite(x) ? x.toFixed(digits) : "—");
+  const fmtInt = (x) => (Number.isFinite(x) ? String(Math.max(0, Math.ceil(x))) : "—");
+
+  function statusBadge(current, goal){
+    if(!Number.isFinite(current) || !Number.isFinite(goal)) return {text:"—", cls:""};
+    if(current >= goal) return {text:"At/above goal", cls:"good"};
+    return {text:"Below goal", cls:"bad"};
+  }
+
+  function setNeedPillState(pillId, needText){
+    const pill = document.getElementById(pillId);
+    pill.classList.remove("ok","alert");
+    const v = Number(needText);
+    if (!Number.isFinite(v)) return;
+    if (v === 0) pill.classList.add("ok");
+    if (v > 0) pill.classList.add("alert");
+  }
+
+  function setScorePillState(pillId, current, goal){
+    const pill = document.getElementById(pillId);
+    pill.classList.remove("ok","alert");
+    if(!Number.isFinite(current) || !Number.isFinite(goal)) return;
+    if(current >= goal) pill.classList.add("ok");
+    else pill.classList.add("alert");
+  }
+
+  function calcBasic(){
+    const P = n("b_prom"), Pa = n("b_pass"), D = n("b_det"), Goal = n("b_goal");
+    const Total = P + Pa + D;
+    document.getElementById("b_total").textContent = Total;
+
+    if (Total <= 0){
+      document.getElementById("b_score").textContent = "—";
+      setScorePillState("b_score_pill", NaN, NaN);
+      document.getElementById("b_need").textContent = "—";
+      setNeedPillState("b_need_pill", "—");
+      document.getElementById("b_status").innerHTML = `<span class="val muted">Enter survey counts</span>`;
+      return;
+    }
+
+    const Score = ((P/Total) - (D/Total)) * 100;
+    document.getElementById("b_score").textContent = fmt(Score, 2);
+    setScorePillState("b_score_pill", Score, Goal);
+
+    let Need = 0;
+    if (Score < Goal){
+      if (Goal < 100){
+        Need = (((Goal*Total) + (100*D) - (100*P)) / (100 - Goal));
+        if (!Number.isFinite(Need) || Need < 0) Need = 0;
+      } else {
+        Need = NaN;
+      }
+    }
+
+    const needText = fmtInt(Need);
+    document.getElementById("b_need").textContent = needText;
+    setNeedPillState("b_need_pill", needText);
+
+    const s = statusBadge(Score, Goal);
+    document.getElementById("b_status").innerHTML = `<span class="val ${s.cls}">${s.text}</span>`;
+  }
+
+  function calcBlended(){
+    const rP = n("r_prom"), rPa = n("r_pass"), rD = n("r_det");
+    const iP = n("i_prom"), iPa = n("i_pass"), iD = n("i_det");
+    const Goal = n("blend_goal");
+
+    const rTotal = rP + rPa + rD;
+    const iTotal = iP + iPa + iD;
+
+    document.getElementById("r_total").textContent = rTotal;
+    document.getElementById("i_total").textContent = iTotal;
+
+    if (rTotal <= 0){
+      document.getElementById("r_nps").textContent = "—";
+      document.getElementById("i_nps").textContent = "—";
+      document.getElementById("b_nps").textContent = "—";
+      setScorePillState("b_nps_pill", NaN, NaN);
+      document.getElementById("need").textContent = "—";
+      setNeedPillState("need_pill", "—");
+      document.getElementById("blend_status").innerHTML = `<span class="val muted">Enter retail survey counts</span>`;
+      return;
+    }
+
+    const rNPS = ((rP/rTotal) - (rD/rTotal)) * 100;
+    const iNPS = (iTotal > 0) ? ((iP/iTotal) - (iD/iTotal)) * 100 : 0;
+    const blended = (rNPS * 0.96) + (iNPS * 0.04);
+
+    document.getElementById("r_nps").textContent = fmt(rNPS, 2);
+    document.getElementById("i_nps").textContent = fmt(iNPS, 2);
+    document.getElementById("b_nps").textContent = fmt(blended, 2);
+    setScorePillState("b_nps_pill", blended, Goal);
+
+    let Need = 0;
+    if (blended < Goal){
+      const denom = (96 - Goal + (iNPS * 0.04));
+      if (denom !== 0){
+        Need = (((Goal * rTotal) - (iNPS * rTotal * 0.04) + (96 * rD) - (96 * rP)) / denom);
+        if (!Number.isFinite(Need) || Need < 0) Need = 0;
+      } else {
+        Need = NaN;
+      }
+    }
+
+    const needText = fmtInt(Need);
+    document.getElementById("need").textContent = needText;
+    setNeedPillState("need_pill", needText);
+
+    const s = statusBadge(blended, Goal);
+    document.getElementById("blend_status").innerHTML = `<span class="val ${s.cls}">${s.text}</span>`;
+  }
+
+  function showTab(which){
+    document.getElementById("basic").classList.toggle("hide", which !== "basic");
+    document.getElementById("blended").classList.toggle("hide", which !== "blended");
+    document.getElementById("tab-basic").classList.toggle("active", which === "basic");
+    document.getElementById("tab-blended").classList.toggle("active", which === "blended");
+  }
+
+  [
+    "b_prom","b_pass","b_det","b_goal",
+    "r_prom","r_pass","r_det","i_prom","i_pass","i_det","blend_goal"
+  ].forEach(id => document.getElementById(id).addEventListener("input", () => {
+    calcBasic(); calcBlended();
+  }));
+
+  calcBasic();
+  calcBlended();
+</script>
+</body>
+</html>
